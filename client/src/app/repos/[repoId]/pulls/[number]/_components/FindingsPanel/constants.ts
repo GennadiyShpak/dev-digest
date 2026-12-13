@@ -16,3 +16,6 @@ export const KEY_TO_ACTION: Record<string, FindingActionKind> = {
   a: "accept",
   d: "dismiss",
 };
+
+/** Severities shown in the counter row, in display order. */
+export const COUNTED_SEVERITIES = ["CRITICAL", "WARNING", "SUGGESTION"] as const;

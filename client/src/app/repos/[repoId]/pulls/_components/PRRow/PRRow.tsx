@@ -7,9 +7,40 @@ import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, CircularScore } from "@devdigest/ui";
 import type { PrMeta } from "@/lib/types";
 import { formatCost } from "@/lib/format-cost";
+import { usePrReviews } from "@/lib/hooks/reviews";
+import type { FindingRecord } from "@devdigest/shared";
+import { FindingsPopover } from "../../[number]/_components/FindingsPopover";
 import { SIZE_COLOR, STATUS_META } from "../../constants";
 import { relativeTime, sizeOf } from "../../helpers";
 import { s } from "../../styles";
+
+type Counts = NonNullable<PrMeta["findings_by_severity"]>;
+
+/** Severity badges + click-to-open findings popover. The list is fetched only
+ *  once the popover is opened (the PR list itself carries just the counts). */
+function FindingsCell({ prId, counts }: { prId?: string | null; counts: Counts }) {
+  const t = useTranslations("prReview");
+  const [requested, setRequested] = React.useState(false);
+  const q = usePrReviews(requested ? prId : null);
+  const findings = React.useMemo<FindingRecord[] | undefined>(
+    // Totals count kind='review' runs only, so the list must match.
+    () => q.data?.filter((r) => r.kind === "review").flatMap((r) => r.findings),
+    [q.data],
+  );
+  const total = counts.CRITICAL + counts.WARNING + counts.SUGGESTION;
+  return (
+    <FindingsPopover
+      counts={counts}
+      findings={findings}
+      title={t("accordion.popoverTitlePr", { count: total })}
+      loading={q.isLoading}
+      failed={q.isError}
+      onOpenChange={(o) => {
+        if (o) setRequested(true);
+      }}
+    />
+  );
+}
 
 export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   const t = useTranslations("prReview");
@@ -18,6 +49,9 @@ export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   const st = STATUS_META[pr.status] ?? STATUS_META.needs_review!;
   const { size, lines } = sizeOf(pr);
   const reviewed = pr.score != null; // null score ⇒ PR has never been reviewed
+  const fs = pr.findings_by_severity;
+  // "—" when never reviewed (null) OR reviewed with nothing found (all zeros).
+  const hasFindings = !!fs && fs.CRITICAL + fs.WARNING + fs.SUGGESTION > 0;
   return (
     <div
       onMouseEnter={() => setH(true)}
@@ -53,6 +87,9 @@ export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
         ) : (
           <span style={s.muted}>—</span>
         )}
+      </div>
+      <div style={s.findingsCell} title={hasFindings ? t("list.findingsTooltip") : undefined} data-testid="pr-findings">
+        {hasFindings ? <FindingsCell prId={pr.id} counts={fs!} /> : <span style={s.muted}>—</span>}
       </div>
       <div>
         <Badge dot color={st.c} bg="transparent">

@@ -29,7 +29,22 @@
   "panel": {
     "hideLowConfidence": "Hide low confidence",
     "noMatchTitle": "No findings match",
-    "noMatchBody": "Adjust the filters above, or run a review to generate findings."
+    "noMatchBody": "Adjust the filters above, or run a review to generate findings.",
+    "severityFilterLabel": "Filter by severity",
+    "severityCount": "{count} {label}",
+    "severity": {
+      "CRITICAL": "Critical",
+      "WARNING": "Warning",
+      "SUGGESTION": "Suggestion"
+    }
+  },
+  "accordion": {
+    "showFindings": "Show {count} findings of this run",
+    "popoverTitle": "{count} findings in this run",
+    "popoverTitlePr": "{count} findings in this pull request",
+    "loading": "Loading findings…",
+    "loadError": "Couldn’t load findings",
+    "confidence": "{percent}% conf"
   },
   "runReview": {
     "runAll": "Run all enabled agents",
@@ -93,10 +108,12 @@
       "author": "Author",
       "size": "Size",
       "score": "Score",
+      "findings": "Findings",
       "status": "Status",
       "cost": "Cost",
       "updated": "Updated"
     },
+    "findingsTooltip": "Total across all review runs",
     "filesCount": "{count} files",
     "errorTitle": "Couldn’t load pull requests",
     "errorBody": "The engine returned an error.",
