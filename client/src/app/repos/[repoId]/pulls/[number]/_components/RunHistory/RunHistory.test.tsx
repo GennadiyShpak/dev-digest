@@ -5,9 +5,9 @@
  * and shows the review score ring.
  */
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within, fireEvent } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { RunSummary } from "@devdigest/shared";
+import type { FindingRecord, RunSummary } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
 import { RunHistory } from "./RunHistory";
 
@@ -93,5 +93,72 @@ describe("RunHistory — tokens and cost", () => {
       run({ run_id: "r", status: "running" }),
     ]);
     expect(screen.queryByTestId("run-usage")).not.toBeInTheDocument();
+  });
+});
+
+function finding(id: string, severity: FindingRecord["severity"]): FindingRecord {
+  return {
+    id,
+    severity,
+    category: "bug",
+    title: `T-${id}`,
+    file: "src/a.ts",
+    start_line: 1,
+    end_line: 1,
+    rationale: "r",
+    suggestion: null,
+    confidence: 0.9,
+    kind: "finding",
+    trifecta_components: null,
+    evidence: null,
+    review_id: "r1",
+    accepted_at: null,
+    dismissed_at: null,
+  };
+}
+
+function renderWithFindings(runs: RunSummary[], findingsByRun?: Record<string, FindingRecord[]>) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+      <RunHistory runs={runs} onOpenTrace={() => {}} findingsByRun={findingsByRun} />
+    </NextIntlClientProvider>,
+  );
+}
+
+describe("RunHistory — severity badges", () => {
+  it("replaces the 'N finding(s)' text with badges for only the severities that exist", () => {
+    renderWithFindings([run({ findings_count: 3, blockers: 1, score: 40 })], {
+      "run-1": [finding("c1", "CRITICAL"), finding("w1", "WARNING"), finding("w2", "WARNING")],
+    });
+    expect(screen.queryByText(/finding\(s\)/)).toBeNull();
+    const btn = screen.getByRole("button", { name: /Show 3 findings of this run/ });
+    expect(within(btn).getByTitle("Critical")).toHaveTextContent("1");
+    expect(within(btn).getByTitle("Warning")).toHaveTextContent("2");
+    expect(within(btn).queryByTitle("Suggestion")).toBeNull();
+    expect(screen.getByText(/1 blockers/)).toBeInTheDocument();
+  });
+
+  it("keeps the '0 finding(s)' text (no badges, no popover) for a run with no findings", () => {
+    renderWithFindings([run({ findings_count: 0, blockers: 0, score: 100 })], { "run-1": [] });
+    expect(screen.getByText("0 finding(s)")).toBeInTheDocument();
+    expect(screen.queryByTitle("Critical")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Show \d+ findings/ })).toBeNull();
+  });
+
+  it("falls back to the 'N finding(s)' text when the run has no persisted review", () => {
+    renderWithFindings([run({ findings_count: 2, score: 61 })], {});
+    expect(screen.getByText("2 finding(s)")).toBeInTheDocument();
+  });
+
+  it("opens a popover listing the run's findings on click", () => {
+    renderWithFindings([run({ findings_count: 2, score: 40 })], {
+      "run-1": [finding("w1", "WARNING"), finding("c1", "CRITICAL")],
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Show 2 findings of this run/ }));
+    const rows = Array.from(screen.getByRole("dialog").querySelectorAll("[data-popover-finding]")).map((e) =>
+      e.getAttribute("data-popover-finding"),
+    );
+    expect(rows).toEqual(["c1", "w1"]);
   });
 });

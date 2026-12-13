@@ -4,12 +4,12 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Toggle, EmptyState } from "@devdigest/ui";
-import type { FindingRecord } from "@devdigest/shared";
+import { Toggle, EmptyState, Icon, SEV } from "@devdigest/ui";
+import type { FindingRecord, Severity } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
 import { useFindingAction } from "../../../../../../../lib/hooks/reviews";
-import { KEY_TO_ACTION } from "./constants";
-import { visibleFindings } from "./helpers";
+import { COUNTED_SEVERITIES, KEY_TO_ACTION } from "./constants";
+import { countBySeverity, visibleFindings } from "./helpers";
 import { s } from "./styles";
 
 export function FindingsPanel({
@@ -28,7 +28,22 @@ export function FindingsPanel({
   const [hideLow, setHideLow] = React.useState(false);
   const [focusIdx, setFocusIdx] = React.useState(0);
 
-  const shown = React.useMemo(() => visibleFindings(findings, hideLow), [findings, hideLow]);
+  // Single active severity (null = all). Deliberately NOT auto-cleared when its
+  // count drops to 0 after a refetch: the empty state shows and the user clears
+  // it by clicking the active level again.
+  const [severity, setSeverity] = React.useState<Severity | null>(null);
+
+  const shown = React.useMemo(
+    () => visibleFindings(findings, hideLow, severity),
+    [findings, hideLow, severity],
+  );
+  // After the confidence filter, before the severity filter.
+  const counts = React.useMemo(() => countBySeverity(findings, hideLow), [findings, hideLow]);
+
+  const toggleSeverity = (sev: Severity) => {
+    setSeverity((cur) => (cur === sev ? null : sev));
+    setFocusIdx(0);
+  };
 
   // j/k navigation + a/d shortcuts on the focused finding (keyboard).
   React.useEffect(() => {
@@ -52,6 +67,37 @@ export function FindingsPanel({
           {t("panel.hideLowConfidence")}
           <Toggle on={hideLow} onChange={setHideLow} size={16} />
         </div>
+      </div>
+
+      <div role="group" aria-label={t("panel.severityFilterLabel")} style={s.counters}>
+        {COUNTED_SEVERITIES.map((sev, i) => {
+          const active = severity === sev;
+          const muted = severity !== null && !active;
+          const SevIcon = Icon[SEV[sev].icon];
+          return (
+            <span key={sev} style={s.counterItem}>
+              <button
+                type="button"
+                aria-pressed={active}
+                onClick={() => toggleSeverity(sev)}
+                style={s.counterBtn(sev, active, muted)}
+              >
+                <SevIcon size={12.5} />
+                <span>
+                  {t("panel.severityCount", {
+                    count: counts[sev],
+                    label: t(`panel.severity.${sev}`),
+                  })}
+                </span>
+              </button>
+              {i < COUNTED_SEVERITIES.length - 1 && (
+                <span aria-hidden="true" style={s.counterSep}>
+                  ·
+                </span>
+              )}
+            </span>
+          );
+        })}
       </div>
 
       <div style={s.list}>

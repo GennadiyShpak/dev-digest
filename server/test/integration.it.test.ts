@@ -131,6 +131,82 @@ d('Testcontainers: DB-backed routes via app.inject', () => {
     await app.close();
   });
 
+  it('GET /repos/:id/pulls findings_by_severity: null → zeros → summed over ALL review runs', async () => {
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
+    const app = await buildApp({
+      config,
+      db: pg.handle.db,
+      overrides: { git: new MockGitClient(), github: new MockGitHubClient() },
+    });
+    const repos = await app.inject({ method: 'GET', url: '/repos' });
+    const repoId = repos.json()[0]!.id;
+    const db = pg.handle.db;
+    const [ws] = await db.select().from(t.workspaces);
+
+    // A dedicated PR so the seeded PR #482 (which already has a review) is untouched.
+    const [pr] = await db
+      .insert(t.pullRequests)
+      .values({
+        workspaceId: ws!.id,
+        repoId,
+        number: 9001,
+        title: 'findings_by_severity fixture',
+        author: 'tester',
+        branch: 'feat/x',
+        base: 'main',
+        headSha: 'cafebabe',
+        additions: 1,
+        deletions: 0,
+        filesCount: 1,
+        status: 'open',
+      })
+      .returning();
+    const listPr = async () => {
+      const res = await app.inject({ method: 'GET', url: `/repos/${repoId}/pulls` });
+      return res.json().find((p: { number: number }) => p.number === 9001);
+    };
+
+    // Never reviewed → null (UI renders "—").
+    expect((await listPr()).findings_by_severity).toBeNull();
+
+    const mkReview = async (kind: 'review' | 'summary') =>
+      (
+        await db
+          .insert(t.reviews)
+          .values({ workspaceId: ws!.id, prId: pr!.id, kind, score: 80 })
+          .returning()
+      )[0]!;
+    const mkFinding = (reviewId: string, severity: string, dismissed = false) =>
+      db.insert(t.findings).values({
+        reviewId,
+        file: 'a.ts',
+        startLine: 1,
+        endLine: 1,
+        severity,
+        category: 'bug',
+        title: `${severity} finding`,
+        rationale: 'r',
+        confidence: 0.9,
+        dismissedAt: dismissed ? new Date() : null,
+      });
+
+    // Reviewed, nothing found → all zeros.
+    const r1 = await mkReview('review');
+    expect((await listPr()).findings_by_severity).toEqual({ CRITICAL: 0, WARNING: 0, SUGGESTION: 0 });
+
+    // Two review runs + a summary review: counts are summed across the runs
+    // (dismissed included) and the 'summary' kind is ignored.
+    const r2 = await mkReview('review');
+    const summary = await mkReview('summary');
+    await mkFinding(r1.id, 'CRITICAL');
+    await mkFinding(r1.id, 'WARNING');
+    await mkFinding(r2.id, 'WARNING', true);
+    await mkFinding(r2.id, 'SUGGESTION');
+    await mkFinding(summary.id, 'CRITICAL');
+    expect((await listPr()).findings_by_severity).toEqual({ CRITICAL: 1, WARNING: 2, SUGGESTION: 1 });
+    await app.close();
+  });
+
   it('POST /repos/:id/poll syncs PR list and does NOT trigger a review', async () => {
     const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
     const app = await buildApp({

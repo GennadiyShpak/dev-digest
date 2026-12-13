@@ -63,6 +63,13 @@ export function FindingsTab({
     [onDelete],
   );
 
+  // run_id → findings, so the Timeline can show per-severity badges for each run.
+  const findingsByRun = React.useMemo(() => {
+    const map: Record<string, FindingRecord[]> = {};
+    for (const r of runs) if (r.run_id) map[r.run_id] = [...(map[r.run_id] ?? []), ...r.findings];
+    return map;
+  }, [runs]);
+
   // Timeline → Review-runs navigation: clicking an agent name in the timeline
   // opens + scrolls to that run's accordion below. The nonce re-triggers the
   // scroll even when the same run is clicked twice.
@@ -134,6 +141,7 @@ export function FindingsTab({
             onOpenTrace={handleOpenTrace}
             onGoToReview={handleGoToReview}
             onDelete={handleDelete}
+            findingsByRun={findingsByRun}
           />
         </div>
       )}

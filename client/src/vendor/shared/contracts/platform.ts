@@ -174,6 +174,16 @@ export const PrMeta = z.object({
   score: z.number().int().nullish(),
   // Total USD spent on all review runs of this PR (list endpoint only; null/absent when no run has a known cost).
   cost_usd: z.number().nullish(),
+  // Findings per severity summed over ALL review runs of this PR, dismissed included
+  // (list endpoint only). null/absent when the PR has never been reviewed; all zeros
+  // when it was reviewed and nothing was found.
+  findings_by_severity: z
+    .object({
+      CRITICAL: z.number().int(),
+      WARNING: z.number().int(),
+      SUGGESTION: z.number().int(),
+    })
+    .nullish(),
 });
 export type PrMeta = z.infer<typeof PrMeta>;
 
